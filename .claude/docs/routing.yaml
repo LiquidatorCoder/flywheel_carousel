@@ -38,6 +38,11 @@ classification:
   - match: "CHANGELOG.md"
     tier: full
     why: Part of the pub.dev release artifact; changed together with the version.
+  - match: ".pubignore"
+    tier: full
+    why: >-
+      Decides what goes into the published archive (pub ignores .gitignore when it
+      exists); an edit can drop LICENSE, README or lib/ from the package.
   - match: "LICENSE"
     tier: full
     why: Distribution terms of the published archive; pub validates its presence.
@@ -68,12 +73,6 @@ classification:
   - match: "tool/harness/**"
     tier: normal
     why: Verifier/gate logic. Also a policy file (see policy_files below).
-  - match: ".claude/docs/routing.yaml"
-    tier: normal
-    why: This file. Policy change.
-  - match: "AGENTS.md"
-    tier: normal
-    why: The rules agents work from.
   - match: "demo/**"
     tier: fast
     why: >-
@@ -143,12 +142,11 @@ review:
 
 # Files whose content defines "what verification means" here. Hashed into every
 # verify.json's verification_policy_fingerprint.
-policy_files:
-  - tool/harness/verify
-  - tool/harness/lib/classify.mjs
-  - tool/harness/lib/reviewpolicy.mjs
-  - .claude/docs/routing.yaml
-  - analysis_options.yaml
+# (v2: .claude/harness/config.json is the source of truth. Its verification.policy_files is
+# now empty: analysis_options.yaml is a declared input of format/analyze/publish_dry_run,
+# and this file and AGENTS.md are agent docs no check reads, so they are inert for
+# verification. Per-check inputs: see docs/agents/verification.md.)
+policy_files: []
 
 # Shared resources a worker may need to serialize on. This repo has no codegen step
 # (no build_runner, no dependency at all) and no simulator/device pool, so neither
