@@ -5,9 +5,12 @@
   "name": "flywheel_carousel",
   "integration_branch": "main",
   "verification": {
-    "policy_files": [
-      ".claude/docs/routing.yaml",
-      "analysis_options.yaml"
+    "policy_files": [],
+    "global_inputs": [
+      "pubspec.yaml"
+    ],
+    "inert_paths": [
+      ".claude/harness-version"
     ],
     "fingerprint_exclude": [
       ".dart_tool/",
@@ -28,7 +31,14 @@
           "."
         ],
         "description": "dart format --output=none --set-exit-if-changed .",
-        "requires_tool": "dart"
+        "requires_tool": "dart",
+        "inputs": [
+          "**/*.dart",
+          "analysis_options.yaml",
+          "example/analysis_options.yaml",
+          "example/pubspec.yaml",
+          ".dart_tool/**"
+        ]
       },
       "analyze": {
         "cmd": [
@@ -36,7 +46,16 @@
           "analyze"
         ],
         "description": "flutter analyze",
-        "requires_tool": "flutter"
+        "requires_tool": "flutter",
+        "inputs": [
+          "**/*.dart",
+          "analysis_options.yaml",
+          "example/analysis_options.yaml",
+          "example/pubspec.yaml",
+          "pubspec.lock",
+          "example/pubspec.lock",
+          ".dart_tool/**"
+        ]
       },
       "test": {
         "cmd": [
@@ -48,7 +67,13 @@
         "requires_test_glob": {
           "dir": "test",
           "pattern": "_test\\.dart$"
-        }
+        },
+        "inputs": [
+          "lib/**",
+          "test/**",
+          "pubspec.lock",
+          "dart_test.yaml"
+        ]
       },
       "example_analyze": {
         "cmd": [
@@ -58,7 +83,11 @@
         "description": "flutter analyze (in example/)",
         "subdir": "example",
         "requires_tool": "flutter",
-        "requires_file": "example/pubspec.yaml"
+        "requires_file": "example/pubspec.yaml",
+        "inputs": [
+          "example/**",
+          "lib/**"
+        ]
       },
       "publish_dry_run": {
         "cmd": [
@@ -68,7 +97,21 @@
           "--dry-run"
         ],
         "description": "flutter pub publish --dry-run",
-        "requires_tool": "flutter"
+        "requires_tool": "flutter",
+        "inputs": [
+          "lib/**",
+          "test/**",
+          "example/**",
+          "demo/**",
+          "docs/**",
+          "README.md",
+          "CHANGELOG.md",
+          "LICENSE",
+          "analysis_options.yaml",
+          "pubspec.lock",
+          ".gitignore",
+          ".pubignore"
+        ]
       }
     },
     "tiers": {
@@ -137,16 +180,6 @@
         "match": "tool/harness/**",
         "tier": "normal",
         "why": "verifier and gate logic"
-      },
-      {
-        "match": ".claude/docs/routing.yaml",
-        "tier": "normal",
-        "why": "verification policy"
-      },
-      {
-        "match": "AGENTS.md",
-        "tier": "normal",
-        "why": "the rules agents work from"
       },
       {
         "match": "demo/**",

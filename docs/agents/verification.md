@@ -37,6 +37,34 @@ in prose. Declaring `fast` on a change that touches `pubspec.yaml` does not make
 change; the classifier's `required_tier` lands in the artifact and the completion gate
 compares the two.
 
+## Which checks a change runs (affected-check selection)
+
+The tier sets the *most* a change can run. Within it, the harness (2.22+) runs only the
+checks whose declared `inputs` in `.claude/harness/config.json` the change touches; the
+others are recorded `not_applicable`.
+
+| Check | Inputs (what it reads) |
+|---|---|
+| `format` | every `*.dart`, both `analysis_options.yaml`, `example/pubspec.yaml` (language version), `.dart_tool/**` |
+| `analyze` | every `*.dart` (root `flutter analyze` also analyses `example/`), both `analysis_options.yaml`, `example/pubspec.yaml`, both lockfiles, `.dart_tool/**` |
+| `test` | `lib/**`, `test/**`, `pubspec.lock`, `dart_test.yaml` |
+| `example_analyze` | `example/**`, `lib/**` (the demo depends on the package by path) |
+| `publish_dry_run` | the archive pub validates: `lib/**`, `test/**`, `example/**`, `demo/**`, `docs/**` (pub warns about the directory name), `README.md`, `CHANGELOG.md`, `LICENSE`, `analysis_options.yaml`, `pubspec.lock`, `.gitignore`, `.pubignore` |
+
+- `pubspec.yaml` is a `global_input`: touching it runs every check of the tier.
+- `.claude/harness/config.json` and `tool/harness/*` run every check of the tier (harness policy).
+- `CHANGELOG.md` and `LICENSE` are inputs of `publish_dry_run`, so they are *not* in the
+  inert class: their `full` risk rule stands and an edit runs `publish_dry_run` alone
+  (pub's dry-run exits 65 on a validation warning, so a bad changelog does fail it).
+- `.claude/harness-version` is declared inert: no check reads it.
+- Agent docs (`AGENTS.md`, `CLAUDE.md`, `.claude/docs/**`) are inert and run nothing.
+- A tracked path no check declares and that is not inert runs **every** check of the tier.
+  If you add a new top-level directory or file a check reads, add it to that check's
+  `inputs` — an undeclared input is a missed break, not a slower run.
+
+Preview a selection without running anything:
+`tool/harness/verify <tier> --dry-run --json --files <path>...` (see `selection`).
+
 ## passed / failed / incomplete — the distinction that matters
 
 - **passed** — every check in the tier ran and exited zero.
