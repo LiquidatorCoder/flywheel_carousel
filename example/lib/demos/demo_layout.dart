@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Keeps its [child] (and so its state) alive while its tab is off-screen.

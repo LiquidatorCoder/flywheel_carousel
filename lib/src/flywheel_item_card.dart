@@ -1,3 +1,6 @@
+// flutter/material.dart is deprecated since Flutter 3.47 (use package:material_ui). Kept on
+// purpose: material_ui would add a dependency and raise the Flutter floor for consumers.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Opinionated card layout for [FlywheelCarousel]. Stacks a leading widget
