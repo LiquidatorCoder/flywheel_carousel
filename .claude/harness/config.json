@@ -12,6 +12,31 @@
     "inert_paths": [
       ".claude/harness-version"
     ],
+    "ci": {
+      "workflows": [
+        "ci.yml"
+      ],
+      "jobs": [
+        "verify"
+      ],
+      "covers": {
+        "format": [
+          "ci.yml#verify"
+        ],
+        "analyze": [
+          "ci.yml#verify"
+        ],
+        "test": [
+          "ci.yml#verify"
+        ],
+        "example_analyze": [
+          "ci.yml#verify"
+        ],
+        "publish_dry_run": [
+          "ci.yml#verify"
+        ]
+      }
+    },
     "fingerprint_exclude": [
       ".dart_tool/",
       "build/",
@@ -103,7 +128,6 @@
           "test/**",
           "example/**",
           "demo/**",
-          "docs/**",
           "README.md",
           "CHANGELOG.md",
           "LICENSE",
@@ -145,6 +169,11 @@
         "match": "CHANGELOG.md",
         "tier": "full",
         "why": "part of the pub.dev release artifact, changed together with the version"
+      },
+      {
+        "match": ".pubignore",
+        "tier": "full",
+        "why": "decides what goes into the published archive (pub ignores .gitignore when it exists); an edit can drop LICENSE, README or lib/ from the package"
       },
       {
         "match": "LICENSE",
