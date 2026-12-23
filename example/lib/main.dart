@@ -1,66 +1,194 @@
+// flutter/material.dart is deprecated since Flutter 3.47 (use package:material_ui). Kept on
+// purpose: material_ui would add a dependency and raise the Flutter floor for consumers.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'demos/cards_demo.dart';
 import 'demos/controls_demo.dart';
 import 'demos/demo_layout.dart';
+import 'demos/dial_demo.dart';
 import 'demos/icons_demo.dart';
 import 'demos/no_loop_demo.dart';
+import 'demos/playground_demo.dart';
+import 'demos/records_demo.dart';
+import 'theme.dart';
 
 void main() => runApp(const FlywheelExampleApp());
 
-const _seed = Color(0xFFD97757);
-
-ThemeData _theme(Brightness brightness) => ThemeData(
-  colorScheme: ColorScheme.fromSeed(seedColor: _seed, brightness: brightness),
-  useMaterial3: true,
-);
-
-class FlywheelExampleApp extends StatelessWidget {
+class FlywheelExampleApp extends StatefulWidget {
   const FlywheelExampleApp({super.key});
+
+  @override
+  State<FlywheelExampleApp> createState() => _FlywheelExampleAppState();
+}
+
+class _FlywheelExampleAppState extends State<FlywheelExampleApp> {
+  ThemeMode _mode = ThemeMode.system;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'flywheel_carousel',
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
-      themeMode: ThemeMode.system,
-      home: const _Home(),
+      debugShowCheckedModeBanner: false,
+      theme: exampleTheme(Brightness.light),
+      darkTheme: exampleTheme(Brightness.dark),
+      themeMode: _mode,
+      home: _Home(
+        mode: _mode,
+        onToggleTheme: () =>
+            setState(() => _mode = ThemeMode.values[(_mode.index + 1) % ThemeMode.values.length]),
+      ),
     );
   }
 }
 
+const _demos = <(String, Widget)>[
+  ('Records', RecordsDemo()),
+  ('Dial', DialDemo()),
+  ('Playground', PlaygroundDemo()),
+  ('Cards', CardsDemo()),
+  ('Icons', IconsDemo()),
+  ('No loop', NoLoopDemo()),
+  ('Controls', ControlsDemo()),
+];
+
 class _Home extends StatelessWidget {
-  const _Home();
+  const _Home({required this.mode, required this.onToggleTheme});
+
+  final ThemeMode mode;
+  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final wordmark = Text(
+      'Flywheel',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final themeButton = IconButton(
+      tooltip: 'Theme: ${mode.name}',
+      iconSize: 20,
+      onPressed: onToggleTheme,
+      icon: Icon(switch (mode) {
+        ThemeMode.system => Icons.brightness_auto_outlined,
+        ThemeMode.light => Icons.light_mode_outlined,
+        ThemeMode.dark => Icons.dark_mode_outlined,
+      }),
+    );
+    // Pills; a scrollable TabBar also keeps the active one in view.
+    final tabBar = _EdgeFade(
+      child: TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: Tokens.gutter, vertical: 4),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicatorPadding: const EdgeInsets.symmetric(vertical: 4),
+        indicator: ShapeDecoration(shape: const StadiumBorder(), color: scheme.onSurface),
+        dividerColor: Colors.transparent,
+        splashBorderRadius: BorderRadius.circular(Tokens.minTarget),
+        labelColor: scheme.surface,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+        labelStyle: theme.textTheme.labelLarge,
+        unselectedLabelStyle: theme.textTheme.labelLarge,
+        tabs: [for (final (label, _) in _demos) Tab(text: label, height: Tokens.minTarget)],
+      ),
+    );
+    // Short screens (landscape phones) get one header row, not two.
+    final short = MediaQuery.sizeOf(context).height < 500;
     return DefaultTabController(
-      length: 4,
+      length: _demos.length,
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Flywheel'),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.center,
-            tabs: [
-              Tab(text: 'Cards'),
-              Tab(text: 'Icons'),
-              Tab(text: 'No loop'),
-              Tab(text: 'Controls'),
+        body: SafeArea(
+          child: Column(
+            children: [
+              if (short)
+                Row(
+                  children: [
+                    const SizedBox(width: Tokens.gutter),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      child: wordmark,
+                    ),
+                    Expanded(child: tabBar),
+                    themeButton,
+                    const SizedBox(width: 8),
+                  ],
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Tokens.gutter, 4, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(child: wordmark),
+                      themeButton,
+                    ],
+                  ),
+                ),
+                tabBar,
+              ],
+              // Each demo is wrapped so its state (selection, wheel position)
+              // survives switching tabs.
+              Expanded(
+                child: TabBarView(
+                  children: [for (final (_, demo) in _demos) KeepAliveTab(child: demo)],
+                ),
+              ),
             ],
           ),
         ),
-        // Each demo is wrapped so its state (selection, wheel position)
-        // survives switching tabs.
-        body: const TabBarView(
-          children: [
-            KeepAliveTab(child: CardsDemo()),
-            KeepAliveTab(child: IconsDemo()),
-            KeepAliveTab(child: NoLoopDemo()),
-            KeepAliveTab(child: ControlsDemo()),
-          ],
+      ),
+    );
+  }
+}
+
+/// Fades 32 px of whichever side of the scrolling [child] has more to show.
+class _EdgeFade extends StatefulWidget {
+  const _EdgeFade({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_EdgeFade> createState() => _EdgeFadeState();
+}
+
+class _EdgeFadeState extends State<_EdgeFade> {
+  bool _before = false;
+  bool _after = false;
+
+  bool _update(ScrollMetrics metrics) {
+    final before = metrics.extentBefore > 0.5;
+    final after = metrics.extentAfter > 0.5;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _update(n.metrics),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) => _update(n.metrics),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => LinearGradient(
+            colors: [
+              _before ? Colors.transparent : Colors.black,
+              Colors.black,
+              Colors.black,
+              _after ? Colors.transparent : Colors.black,
+            ],
+            stops: [0, 32 / bounds.width, 1 - 32 / bounds.width, 1],
+          ).createShader(bounds),
+          child: widget.child,
         ),
       ),
     );

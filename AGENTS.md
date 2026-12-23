@@ -5,25 +5,27 @@ if a rule below is not backed by a file in this repo, it does not belong here.
 
 ## What this repo is
 
-A **published Dart/Flutter widget package** (`flywheel_carousel`, version `0.1.0` in
+A **published Dart/Flutter widget package** (`flywheel_carousel`, version `0.2.0` in
 `pubspec.yaml`): a free-spinning, arc-shaped carousel whose cards ride the rim of a large
 invisible wheel, coasting under friction and snapping to the nearest card. Plus a demo app
 under `example/`.
 
-- Library source is small and flat — four implementation files, 422 lines total:
-  - `lib/flywheel_carousel.dart` — the public export barrel. It exports exactly four
-    symbols with explicit `show` clauses: `FlywheelCarousel`, `FlywheelItemCard`,
-    `FreewheelPhysics`, `FlywheelItemBuilder`. Nothing else in `lib/src/` is reachable
-    from outside the package.
-  - `lib/src/flywheel_carousel.dart` — `FlywheelCarousel<T>`, a `StatefulWidget` wrapping
-    a `PageController`. Two stacked layers: an invisible `PageView.builder` that owns the
-    gesture/scroll, and an `IgnorePointer`ed visual layer driven by an `AnimatedBuilder`
-    on that same controller.
-  - `lib/src/flywheel_wheel.dart` — `FlywheelWheel<T>` and the private `_ArcCard`: the
-    trigonometry that places a window of cards on the arc, plus the z-order sort that
-    keeps the center card on top.
-  - `lib/src/flywheel_physics.dart` — `FreewheelPhysics`, a `ScrollPhysics` subclass
-    overriding `createBallisticSimulation` (friction coast + spring settle).
+- Library source is small and flat — seven implementation files:
+  - `lib/flywheel_carousel.dart` — the public export barrel. It exports exactly six symbols with
+    explicit `show` clauses: `FlywheelCarousel`, `FlywheelCarouselController`, `FlywheelItemCard`,
+    `FlywheelItemOffset`, `FreewheelPhysics`, `FlywheelItemBuilder`. Nothing else in `lib/src/` is
+    reachable from outside the package.
+  - `lib/src/flywheel_carousel.dart` — `FlywheelCarousel<T>`, a `StatefulWidget` wrapping a
+    `PageController`. Stacked layers: an invisible `PageView.builder` that owns the gesture/scroll, a
+    scroll-signal listener, and an `IgnorePointer`ed visual layer.
+  - `lib/src/flywheel_wheel.dart` — `WheelGeometry` (arc placement, scale, opacity; shared by paint and
+    hit-testing) and `FlywheelWheel<T>`, a `Flow` that repaints per frame and builds cards per crossing.
+  - `lib/src/flywheel_item_offset.dart` — `FlywheelItemOffset` and `visualPageOf`, the wheel position
+    including overscroll (`PageController.page` is clamped, so never paint from it directly).
+  - `lib/src/flywheel_input.dart` — mouse wheel/trackpad signals, keyboard focus and focus ring.
+  - `lib/src/flywheel_controller.dart` — `FlywheelCarouselController`.
+  - `lib/src/flywheel_physics.dart` — `FreewheelPhysics`, a `ScrollPhysics` subclass overriding
+    `createBallisticSimulation` (friction coast + eased settle).
   - `lib/src/flywheel_item_card.dart` — `FlywheelItemCard`, an optional opinionated
     `leading + title + subtitle + indicator` layout. The only file that imports
     `package:flutter/material.dart`; everything else imports `package:flutter/widgets.dart`.
@@ -33,19 +35,18 @@ under `example/`.
 - SDK constraints (`pubspec.yaml`): Dart `^3.11.1`, Flutter `>=3.0.0`.
 - Demo app: `example/` — its own pubspec (`publish_to: "none"`), depends on the package by
   `path: ../`, and includes `package:flutter_lints/flutter.yaml` directly rather than the
-  root `analysis_options.yaml`. It ships **only an `ios/` runner** (no `android/`, `macos/`,
-  `web/` or `linux/`), so `flutter run` from `example/` targets iOS or a desktop/web device
-  Flutter can synthesize — nothing in this repo builds an Android artifact.
+  root `analysis_options.yaml`. It ships **`ios/` and `web/` runners** only; nothing in this repo
+  builds an Android artifact.
 - Lints: the root `analysis_options.yaml` includes `package:flutter_lints/flutter.yaml`
   and turns on seven additional rules by hand (`prefer_const_constructors`,
   `prefer_const_literals_to_create_immutables`, `prefer_const_declarations`,
   `avoid_unnecessary_containers`, `sized_box_for_whitespace`,
   `use_key_in_widget_constructors`). `example/analysis_options.yaml` does **not** include
   the root file, so the demo app is analysed against plain `flutter_lints` only.
-- `demo/` holds six tracked media files (three `.gif`, three `.mov`, ~6.7 MB) that
-  `README.md` embeds by relative path. They are **not** referenced from a `screenshots:`
-  block in `pubspec.yaml` — this package declares none — so `flutter pub publish` does not
-  validate them, but they are inside the published archive and count against its size.
+- `demo/` holds README media. `records.gif`, `dial.gif` and `cards.gif` are embedded by the README; `1-3.gif`
+  and `1-3.mov` are the 0.1.0 recordings, still linked from the published 0.1.0 page. `.pubignore` keeps all of
+  those out of the archive. `screenshot-*.png` are listed under `screenshots:` in `pubspec.yaml`, so
+  `flutter pub publish` validates them.
 
 **The package is published to pub.dev.** `lib/`'s public surface, `pubspec.yaml`'s
 version/metadata, `CHANGELOG.md` and `LICENSE` are therefore a release path, not ordinary
@@ -94,30 +95,13 @@ working tree** with five modified tracked files, none of them source.
 
 ## Test layout
 
-`test/` holds **one flutter_test widget-test file, 2 tests, both passing at bootstrap**:
+`test/` holds flutter_test unit and widget tests, one file per concern (physics, wheel, perf, tap,
+input, keyboard, semantics, rtl, overscroll, settled, robustness, ...); shared helpers are in
+`flywheel_test_support.dart`. `flywheel_perf_test.dart` pins the arc transforms and opacity of the
+default look, so a failure there means consumers' visuals changed. `example/test/` lays out every demo at
+several sizes, and `example/integration_test/` is the on-simulator suite. There are **no golden tests**.
 
-| File | Pins |
-|---|---|
-| `flywheel_carousel_test.dart` | that `initialIndex` renders as selected while its neighbours render as not-selected and `onIndexChanged` stays silent on first build; and that `loop: false` does not render off-end slots |
-
-There are **no golden tests** — nothing calls `matchesGoldenFile`, so there is no golden
-directory to update and no platform pinning to worry about.
-
-Be honest about what this suite does and does not cover. It exercises the *builder
-contract* and the *slot windowing*. It does **not** exercise:
-
-- `FreewheelPhysics.createBallisticSimulation` — no test flings the carousel, so friction
-  coast, the settle spring, and the `pageWidth` maths are entirely uncovered.
-- `onTick` — nothing drives a page crossing.
-- The arc geometry in `_ArcCard` (`sin`/`cos` placement, rotation, the opacity falloff) —
-  no test asserts a transform or an opacity.
-- The `_loopMultiplier * _count` virtual-page scheme, including its behaviour at the ends
-  of the 5000-turn virtual range.
-
-A green `flutter test` therefore does **not** mean a physics or geometry change is safe.
-If you change `flywheel_physics.dart` or `flywheel_wheel.dart`'s maths, say so in the
-task's `plan.md` under Verification and add a test rather than letting a green run imply
-coverage that does not exist.
+Not covered by unit tests: how a real fling feels, and real browser input. Check those by hand.
 
 ## Architecture conventions
 
@@ -127,7 +111,7 @@ Observable, and deliberately short — this is a small widget package, not a lay
   Anything not named there is internal; adding, removing or renaming a `show` entry is a
   public-API change.
 - `lib/src/` holds the implementation. Private types there are `_`-prefixed (`_Slot`,
-  `_ArcCard`, `_FlywheelCarouselState`) and are genuinely private.
+  `_WheelFlowDelegate`, `_FlywheelCarouselState`) and are genuinely private.
 - Only `flywheel_item_card.dart` imports `package:flutter/material.dart`. The carousel,
   the wheel and the physics import `package:flutter/widgets.dart` and take their colours
   and text styles from the caller's `itemBuilder`. **Keep it that way** — "theme-agnostic"
@@ -154,10 +138,9 @@ introduce one as a side effect of another change.
   `loop: true`) are documented in `README.md`'s API table **and** in `CHANGELOG.md`.
   Changing one silently changes every consumer's visuals on upgrade, and leaves the README
   wrong. Change the code, the table and the changelog together.
-- The three `assert`s in `FlywheelCarousel`'s constructor are the package's only input
-  validation. Do not remove one without replacing the guarantee.
-- `demo/*.gif` and `demo/*.mov` are README assets inside the published archive; do not
-  regenerate or rename them unless asked.
+- Constructor `assert`s catch bad values in debug; release builds must still not throw. An empty
+  `items` list is valid. Do not remove an assert without replacing the guarantee.
+- Do not regenerate or rename files in `demo/` unless asked.
 - `.dart_tool/`, `pubspec.lock` and `example/pubspec.lock` are tracked-but-generated — see
   the trap section above. They are never part of a deliberate change set.
 
@@ -169,7 +152,7 @@ All of these pass on a clean checkout:
 |---|---|
 | `dart format --output=none --set-exit-if-changed .` | passes — `formatter: page_width: 100` is set in both `analysis_options.yaml` files |
 | `flutter analyze` | clean; no longer rewrites the options files (the `analyzer: exclude:` block Flutter 3.47 inserts is committed) |
-| `flutter test` | 2/2 green |
+| `flutter test` | green |
 | `flutter pub publish --dry-run` | passes; `.pubignore` drops `demo/*.mov`, agent docs and `tool/` (archive ~6 MB to ~1 MB) |
 
 `.pubignore` makes pub ignore `.gitignore`, so keep its rules in sync with it.

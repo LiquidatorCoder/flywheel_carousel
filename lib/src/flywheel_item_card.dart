@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 /// Bring your own colors and text styles via the optional parameters; sensible
 /// defaults come from [Theme.of].
 class FlywheelItemCard extends StatelessWidget {
+  /// Creates a card from a [leading] widget and a [title].
   const FlywheelItemCard({
     super.key,
     required this.leading,
@@ -26,22 +27,46 @@ class FlywheelItemCard extends StatelessWidget {
     this.indicatorHeight = 12,
   });
 
+  /// Shown above the title, typically an avatar or icon.
   final Widget leading;
+
+  /// One line of text, ellipsized.
   final String title;
+
+  /// Optional second line.
   final String? subtitle;
+
+  /// Colours the indicator with [activeIndicatorColor].
   final bool selected;
+
+  /// Indicator colour when [selected]; defaults to the primary colour.
   final Color? activeIndicatorColor;
+
+  /// Indicator colour otherwise; defaults to the outline variant colour.
   final Color? inactiveIndicatorColor;
+
+  /// Title style; defaults to `titleMedium`.
   final TextStyle? titleStyle;
+
+  /// Subtitle style; defaults to `labelSmall`.
   final TextStyle? subtitleStyle;
+
+  /// Gap between [leading] and the title.
   final double spacing;
+
+  /// Gap above the indicator.
   final double indicatorSpacing;
+
+  /// Width of the indicator pill.
   final double indicatorWidth;
+
+  /// Height of the indicator pill.
   final double indicatorHeight;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final activeColor = activeIndicatorColor ?? theme.colorScheme.primary;
     final inactiveColor = inactiveIndicatorColor ?? theme.colorScheme.outlineVariant;
 
@@ -53,13 +78,13 @@ class FlywheelItemCard extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: SizedBox(
           width: constraints.hasBoundedWidth ? constraints.maxWidth : null,
-          child: _column(theme, activeColor, inactiveColor),
+          child: _column(theme, activeColor, inactiveColor, reduceMotion),
         ),
       ),
     );
   }
 
-  Widget _column(ThemeData theme, Color activeColor, Color inactiveColor) {
+  Widget _column(ThemeData theme, Color activeColor, Color inactiveColor, bool reduceMotion) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -83,7 +108,9 @@ class FlywheelItemCard extends StatelessWidget {
           ),
         ],
         SizedBox(height: indicatorSpacing),
-        Container(
+        AnimatedContainer(
+          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
           width: indicatorWidth,
           height: indicatorHeight,
           decoration: BoxDecoration(

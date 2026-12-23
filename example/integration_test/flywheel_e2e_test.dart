@@ -2,11 +2,16 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flywheel_carousel/flywheel_carousel.dart';
+import 'package:flywheel_carousel_example/demos/demo_layout.dart';
 import 'package:flywheel_carousel_example/main.dart';
 
 import 'e2e_helpers.dart';
+
+/// The demo's caption title (or counter) reading [text].
+Finder caption(String text) => find.descendant(of: find.byType(Caption), matching: find.text(text));
 
 /// On-simulator end-to-end suite. Run with:
 ///
@@ -23,8 +28,17 @@ void main() {
   });
 
   Future<void> openTab(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
+  }
+
+  /// The app opens on Records; most scenarios drive the Cards wheel.
+  Future<void> pumpCards(WidgetTester tester) async {
+    await tester.pumpWidget(const FlywheelExampleApp());
+    await tester.pumpAndSettle();
+    await openTab(tester, 'Cards');
   }
 
   testWidgets('E1_launch', (tester) async {
@@ -35,13 +49,14 @@ void main() {
       record('E1_launch', 'time_to_first_frame_ms', sw.elapsedMilliseconds);
       await pumpFor(tester, const Duration(milliseconds: 500));
     });
+    await openTab(tester, 'Cards');
 
     final c = controllerOf(tester);
     expect(isIntegerPage(c.page!), isTrue);
     expect(c.page!.round() % 5, 0, reason: 'initialIndex 0 is Coral');
-    expect(find.text('Selected: Coral'), findsOneWidget);
+    expect(caption('Coral'), findsOneWidget);
     final viewWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-    expect(tester.getCenter(find.text('Coral')).dx, closeTo(viewWidth / 2, 2));
+    expect(tester.getCenter(caption('Coral')).dx, closeTo(viewWidth / 2, 2));
 
     // The carousel itself stays silent on first build.
     final probe = Probe();
@@ -52,8 +67,7 @@ void main() {
   });
 
   testWidgets('E2_short_drag_snaps_back', (tester) async {
-    await tester.pumpWidget(const FlywheelExampleApp());
-    await tester.pumpAndSettle();
+    await pumpCards(tester);
     final c = controllerOf(tester);
     final start = c.page!;
     final pw = pageWidthOf(tester);
@@ -65,7 +79,7 @@ void main() {
     });
 
     expect(c.page, start);
-    expect(find.text('Selected: Coral'), findsOneWidget);
+    expect(caption('Coral'), findsOneWidget);
   });
 
   testWidgets('E3_one_page_drag_selects_next', (tester) async {
@@ -86,16 +100,15 @@ void main() {
     expect(probe.ticks, 1);
 
     // Same flow on the real app: Coral -> Sage.
-    await tester.pumpWidget(const FlywheelExampleApp());
-    await tester.pumpAndSettle();
-    await dragStill(tester, gestureStart(tester), -1.0 * pw);
+    await pumpCards(tester);
+    // The app caps the wheel's width, so its pages can differ from the fixture's.
+    await dragStill(tester, gestureStart(tester), -pageWidthOf(tester));
     await awaitSettle(tester, controllerOf(tester));
-    expect(find.text('Selected: Sage'), findsOneWidget);
+    expect(caption('Sage'), findsOneWidget);
   });
 
   testWidgets('E4_hard_fling', (tester) async {
-    await tester.pumpWidget(const FlywheelExampleApp());
-    await tester.pumpAndSettle();
+    await pumpCards(tester);
     final c = controllerOf(tester);
     final trace = PageTrace(c);
 
@@ -111,17 +124,15 @@ void main() {
     expect(isIntegerPage(c.page!), isTrue);
     expect(trace.travelled, greaterThan(1));
     final index = (c.page!.round() % 5);
-    expect(
-      find.text('Selected: ${const ['Coral', 'Sage', 'Cream', 'Ink', 'Sky'][index]}'),
-      findsOneWidget,
-    );
+    expect(caption(const ['Coral', 'Sage', 'Cream', 'Ink', 'Sky'][index]), findsOneWidget);
   });
 
   testWidgets(
     'E4b_hard_fling_idle_within_3500ms [B9]',
     (tester) async {
-      await tester.pumpWidget(const FlywheelExampleApp());
-      await tester.pumpAndSettle();
+      // The bound is for the default geometry; the app's narrower cards make for
+      // smaller pages, which coast longer.
+      await pumpFixture(tester, Probe());
       final c = controllerOf(tester);
 
       await measure('E4b_hard_fling_idle_within_3500ms', () async {
@@ -211,12 +222,12 @@ void main() {
         var sw = await flingRelease(tester, gestureStart(tester), -200, 3000);
         var r = await awaitSettle(tester, c, since: sw);
         record('E6_non_loop_fling_clamps', 'settle_ms', r.ms);
-        expect(find.text('Index: 4'), findsOneWidget);
+        expect(caption('Five'), findsOneWidget);
         expect(trace.max, lessThanOrEqualTo(4.6), reason: 'must not coast past the last item');
 
         sw = await flingRelease(tester, gestureStart(tester), 200, 3000);
         r = await awaitSettle(tester, c, since: sw);
-        expect(find.text('Index: 0'), findsOneWidget);
+        expect(caption('One'), findsOneWidget);
         expect(trace.min, greaterThanOrEqualTo(-0.6), reason: 'must not coast past the first item');
         record('E6_non_loop_fling_clamps', 'max_page_overshoot', (trace.max - 4).clamp(0, 1000));
       });
@@ -237,24 +248,23 @@ void main() {
         await dragStill(tester, gestureStart(tester), -pw);
         await awaitSettle(tester, c);
       }
-      expect(find.text('Index: 4'), findsOneWidget);
+      expect(caption('Five'), findsOneWidget);
       // One more past the end: overscroll then spring back, selection stays.
       await dragStill(tester, gestureStart(tester), -pw);
       await awaitSettle(tester, c);
       expect(c.page, 4);
-      expect(find.text('Index: 4'), findsOneWidget);
+      expect(caption('Five'), findsOneWidget);
       for (var i = 0; i < 4; i++) {
         await dragStill(tester, gestureStart(tester), pw);
         await awaitSettle(tester, c);
       }
       expect(c.page, 0);
-      expect(find.text('Index: 0'), findsOneWidget);
+      expect(caption('One'), findsOneWidget);
     });
   });
 
   testWidgets('E7_loop_wrap', (tester) async {
-    await tester.pumpWidget(const FlywheelExampleApp());
-    await tester.pumpAndSettle();
+    await pumpCards(tester);
     final c = controllerOf(tester);
     final pw = pageWidthOf(tester);
 
@@ -262,7 +272,7 @@ void main() {
       await dragStill(tester, gestureStart(tester), pw);
       final r = await awaitSettle(tester, c);
       record('E7_loop_wrap', 'settle_ms', r.ms);
-      expect(find.text('Selected: Sky'), findsOneWidget);
+      expect(caption('Sky'), findsOneWidget);
 
       final trace = PageTrace(c);
       final sw = await flingRelease(tester, gestureStart(tester), -200, 3000);
@@ -275,9 +285,8 @@ void main() {
   });
 
   testWidgets('E8_tab_switching', (tester) async {
-    await tester.pumpWidget(const FlywheelExampleApp());
-    await tester.pumpAndSettle();
-    final expected = {'Cards': 'Selected: Sage', 'Icons': 'Index: 1', 'No loop': 'Index: 3'};
+    await pumpCards(tester);
+    final expected = {'Cards': 'Sage', 'Icons': 'Coffee', 'No loop': 'Four'};
 
     await measure('E8_tab_switching', () async {
       for (final tab in expected.keys) {
@@ -285,7 +294,7 @@ void main() {
         final c = controllerOf(tester);
         await dragStill(tester, gestureStart(tester), -pageWidthOf(tester));
         await awaitSettle(tester, c);
-        expect(find.text(expected[tab]!), findsOneWidget, reason: tab);
+        expect(caption(expected[tab]!), findsOneWidget, reason: tab);
       }
     });
     expect(tester.takeException(), isNull);
@@ -406,8 +415,7 @@ void main() {
     (tester) async {
       rotateToLandscape(tester);
       await measure('E14_landscape', () async {
-        await tester.pumpWidget(const FlywheelExampleApp());
-        await tester.pumpAndSettle();
+        await pumpCards(tester);
         final c = controllerOf(tester);
         await dragStill(tester, gestureStart(tester), -pageWidthOf(tester));
         await awaitSettle(tester, c);
@@ -486,21 +494,19 @@ void main() {
   });
 
   testWidgets('E17_tap_to_select', (tester) async {
-    await tester.pumpWidget(const FlywheelExampleApp());
-    await tester.pumpAndSettle();
-    await openTab(tester, 'Cards');
-    expect(find.text('Selected: Coral'), findsOneWidget);
+    await pumpCards(tester);
+    expect(caption('Coral'), findsOneWidget);
     final c = controllerOf(tester);
     final start = c.page!;
 
     // A point on the right neighbour (Sage) the centre card does not cover.
-    final target = tester.getCenter(find.text('Sage')) + const Offset(40, 0);
+    final target = tester.getCenter(find.text('Sage'));
 
     late int latencyMs;
     await measure('E17_tap_to_select', () async {
       final sw = Stopwatch()..start();
       await tester.tapAt(target);
-      while (find.text('Selected: Sage').evaluate().isEmpty && sw.elapsedMilliseconds < 600) {
+      while (caption('Sage').evaluate().isEmpty && sw.elapsedMilliseconds < 600) {
         await tester.pump(frame);
       }
       latencyMs = sw.elapsedMilliseconds;
@@ -508,7 +514,7 @@ void main() {
       await awaitSettle(tester, c);
     });
 
-    expect(find.text('Selected: Sage'), findsOneWidget);
+    expect(caption('Sage'), findsOneWidget);
     expect(latencyMs, lessThan(600), reason: 'selection follows the tap within 600 ms');
     expect(c.page, start + 1);
     expect(tester.takeException(), isNull);
@@ -569,6 +575,80 @@ void main() {
     });
     expect(c.page, before - 1, reason: '0 -> 4 of 5 takes the one-page path backwards');
     expect(controller.index, 4);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('E19_records_swipe_updates_details', (tester) async {
+    await tester.pumpWidget(const FlywheelExampleApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Concentric Weather'), findsOneWidget);
+    expect(find.text('1 / 7'), findsOneWidget);
+    final c = controllerOf(tester);
+    final start = c.page!;
+
+    await measure('E19_records_swipe_updates_details', () async {
+      // Records sizes its own pages, so read the fraction off the controller.
+      await dragStill(tester, gestureStart(tester), -pageWidthOf(tester));
+      await awaitSettle(tester, c);
+      await tester.pumpAndSettle();
+    });
+
+    expect(c.page, start + 1);
+    expect(find.text('Half a Horizon'), findsOneWidget);
+    expect(find.text('2 / 7'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('E20_dial_preset_and_drag', (tester) async {
+    await tester.pumpWidget(const FlywheelExampleApp());
+    await tester.pumpAndSettle();
+    await openTab(tester, 'Dial');
+    expect(find.text('25:00'), findsOneWidget);
+    final c = controllerOf(tester);
+
+    await measure('E20_dial_preset_and_drag', () async {
+      await tester.tap(find.text('45 min'));
+      await awaitSettle(tester, c);
+      await tester.pumpAndSettle();
+      expect(find.text('45:00'), findsOneWidget);
+      await dragStill(tester, gestureStart(tester), -90);
+      await awaitSettle(tester, c);
+    });
+
+    expect(c.page, greaterThan(45));
+    expect(find.text('${c.page!.round()}:00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('E21_playground_copy_and_reset', (tester) async {
+    await tester.pumpWidget(const FlywheelExampleApp());
+    await tester.pumpAndSettle();
+    await openTab(tester, 'Playground');
+    bool resetEnabled() =>
+        tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Reset')).enabled;
+    expect(resetEnabled(), isFalse);
+
+    await tester.drag(find.byType(Slider).first, const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(resetEnabled(), isTrue);
+
+    // Capture the write instead of reading the device clipboard back.
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await tester.tap(find.text('Copy code'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Copied'), findsOneWidget);
+    expect(copied, contains('height: '));
+
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(resetEnabled(), isFalse);
     expect(tester.takeException(), isNull);
   });
 }

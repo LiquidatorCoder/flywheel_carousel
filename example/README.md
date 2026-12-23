@@ -1,10 +1,20 @@
 # flywheel_carousel_example
 
-Demo app for `flywheel_carousel`. Four tabs: **Cards**, **Icons**, **No loop** and **Controls**
-(controller, tap-to-select, semantics). Light and dark themes follow the system setting.
+Demo app for `flywheel_carousel`. Seven tabs:
+
+- **Records** - sleeves with cover art painted in code, parallax from `FlywheelItemOffset`, a
+  page tint that follows the wheel, and details that change on `onSettled`.
+- **Dial** - a 0-60 minute dial: `loop: false`, narrow pages and a fixed needle.
+- **Playground** - a live wheel with a control for every tunable, and "Copy code".
+- **Cards** (`FlywheelItemCard`), **Icons** (custom `itemBuilder`), **No loop**, **Controls**
+  (controller, tap-to-select, semantics). Each names the selection in a caption under the wheel.
+
+The theme follows the system; the button in the header switches between system, light and dark.
 
 ```sh
-flutter run
+flutter run              # iOS
+flutter run -d chrome    # web: mouse drag, wheel, trackpad and arrow keys
+flutter test             # layout at phone, landscape and desktop sizes, 200 % text
 ```
 
 ## End-to-end tests
@@ -24,6 +34,7 @@ Scenarios, briefly:
 - **E8, E14** tab switching and landscape layout.
 - **E10-E13, E16** tick counting, slot placement, state identity, builder calls per frame.
 - **E15** performance soak. **E17-E18** tap-to-select and controller moves.
+- **E19-E21** Records details, Dial presets and drag, Playground copy and reset.
 
 Scenarios pinning known defects (B4/B5/B6, S1/S2/S3/S9) are skipped; add
 `--dart-define=E2E_RUN_KNOWN_BUGS=true` to run them and see them fail.

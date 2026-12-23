@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flywheel_carousel/flywheel_carousel.dart';
 
+import '../theme.dart';
 import 'demo_layout.dart';
 
 /// Driving the wheel from code with a `FlywheelCarouselController`, plus
@@ -46,63 +47,107 @@ class _ControlsDemoState extends State<ControlsDemo> {
 
   @override
   Widget build(BuildContext context) {
-    return DemoBody(
-      children: [
-        FlywheelCarousel<_Planet>(
-          items: _planets,
-          controller: _controller,
-          semanticLabel: 'Planets',
-          onTick: HapticFeedback.selectionClick,
-          onItemTap: (i) => setState(() => _lastTapped = _planets[i].name),
-          itemBuilder: (context, planet, isSelected) => FlywheelItemCard(
-            leading: _PlanetDisc(planet: planet),
-            title: planet.name,
-            subtitle: '${_ordinals[_planets.indexOf(planet)]} from the Sun',
-            selected: isSelected,
+    CardWheelSize size(BoxConstraints area) => CardWheelSize(wheelScale(area), area.maxWidth);
+    return WheelStage(
+      anchor: (area) => size(area).cardHeight / 2,
+      builder: (context, area) {
+        final wheel = size(area);
+        final theme = Theme.of(context);
+        String distance(int i) => '${_ordinals[i]} from the Sun';
+        return [
+          FlywheelCarousel<_Planet>(
+            items: _planets,
+            // Tighter than the other wheels, to keep the controls on screen.
+            height: wheel.cardHeight * 1.35,
+            cardHeight: wheel.cardHeight,
+            viewportFraction: wheel.viewportFraction,
+            wheelRadius: wheel.radius,
+            angularStep: 0.5,
+            visibleSlots: wheel.visibleSlots,
+            sideOpacity: 1,
+            controller: _controller,
+            semanticLabel: 'Planets',
+            onTick: HapticFeedback.selectionClick,
+            onItemTap: (i) => setState(() => _lastTapped = _planets[i].name),
+            itemBuilder: (context, planet, isSelected) {
+              final on = onColor(planet.color);
+              return DepthVeil(
+                goneAt: wheel.goneAt,
+                width: wheel.cardWidth,
+                height: wheel.cardHeight,
+                child: ColorCard(
+                  color: planet.color,
+                  selected: isSelected,
+                  width: wheel.cardWidth,
+                  height: wheel.cardHeight,
+                  child: FlywheelItemCard(
+                    leading: _PlanetDisc(planet: planet, ring: on),
+                    title: planet.name,
+                    subtitle: distance(_planets.indexOf(planet)),
+                    selected: isSelected,
+                    titleStyle: theme.textTheme.titleMedium?.copyWith(color: on),
+                    // Kept in the layout, so the card does not shift on selection.
+                    subtitleStyle: theme.textTheme.labelSmall?.copyWith(
+                      color: isSelected ? on : Colors.transparent,
+                    ),
+                    activeIndicatorColor: on,
+                    inactiveIndicatorColor: Colors.transparent,
+                  ),
+                ),
+              );
+            },
           ),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.filledTonal(
-              tooltip: 'Previous',
-              icon: const Icon(Icons.chevron_left),
-              onPressed: _controller.previous,
-            ),
-            const SizedBox(width: 16),
-            IconButton.filledTonal(
-              tooltip: 'Next',
-              icon: const Icon(Icons.chevron_right),
-              onPressed: _controller.next,
+          const SizedBox(height: 8),
+          Caption(
+            title: _planets[_selected].name,
+            line: Text(distance(_selected), style: Caption.lineStyle(context)),
+            index: _selected,
+            count: _planets.length,
+          ),
+          if (_lastTapped case final tapped?) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Last tapped: $tapped',
+              textAlign: TextAlign.center,
+              style: Caption.lineStyle(context)?.copyWith(fontSize: 13),
             ),
           ],
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              for (var i = 0; i < _planets.length; i++)
-                ChoiceChip(
-                  label: Text('${i + 1}'),
-                  selected: _selected == i,
-                  onSelected: (_) => _controller.animateToItem(i),
-                ),
+              IconButton.outlined(
+                tooltip: 'Previous',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: _controller.previous,
+              ),
+              const SizedBox(width: 16),
+              IconButton.outlined(
+                tooltip: 'Next',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: _controller.next,
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: 24),
-        Readout('Selected: ${_planets[_selected].name}'),
-        const SizedBox(height: 8),
-        Text(
-          'Last tapped: ${_lastTapped ?? 'none'}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ],
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Tokens.gutter),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < _planets.length; i++)
+                  ChoiceChip(
+                    label: Text('${i + 1}'),
+                    selected: _selected == i,
+                    onSelected: (_) => _controller.animateToItem(i),
+                  ),
+              ],
+            ),
+          ),
+        ];
+      },
     );
   }
 }
@@ -117,9 +162,12 @@ class _Planet {
 }
 
 class _PlanetDisc extends StatelessWidget {
-  const _PlanetDisc({required this.planet});
+  const _PlanetDisc({required this.planet, required this.ring});
 
   final _Planet planet;
+
+  /// Sets the disc apart from a card of its own colour.
+  final Color ring;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +190,7 @@ class _PlanetDisc extends StatelessWidget {
               colors: [light, planet.color, dark],
               stops: const [0.0, 0.55, 1.0],
             ),
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            border: Border.all(color: ring, width: 2),
           ),
         ),
       ),

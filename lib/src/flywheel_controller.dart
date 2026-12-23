@@ -6,6 +6,9 @@ abstract class FlywheelControllerBinding {
   /// Whether the carousel has laid out and can be moved.
   bool get isReady;
 
+  /// Whether the carousel is still mounted and configured with [controller].
+  bool uses(FlywheelCarouselController controller);
+
   /// The selected item index.
   int get selectedIndex;
 
@@ -25,6 +28,9 @@ abstract class FlywheelControllerBinding {
 /// A controller drives one carousel at a time and can only be used while that
 /// carousel is mounted and laid out; before that, calls throw a [StateError].
 class FlywheelCarouselController extends ChangeNotifier {
+  /// Creates a controller that is not yet attached to a carousel.
+  FlywheelCarouselController();
+
   FlywheelControllerBinding? _binding;
 
   /// Whether a mounted, laid-out carousel is using this controller.
@@ -74,15 +80,33 @@ class FlywheelCarouselController extends ChangeNotifier {
 }
 
 /// Internal: used by the carousel's state to (un)bind a controller.
+///
+/// The last carousel to attach wins: a replacement's `initState` runs before
+/// the old one's `dispose`. In debug, sharing between two carousels that both
+/// stay mounted is reported after the frame.
 void attachFlywheelController(
   FlywheelCarouselController controller,
   FlywheelControllerBinding binding,
 ) {
-  assert(
-    controller._binding == null || controller._binding == binding,
-    'A FlywheelCarouselController can drive only one FlywheelCarousel at a time.',
-  );
+  final displaced = controller._binding;
   controller._binding = binding;
+  assert(() {
+    if (displaced != null && displaced != binding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (displaced.uses(controller) && binding.uses(controller)) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: FlutterError(
+                'A FlywheelCarouselController can drive only one FlywheelCarousel at a time.',
+              ),
+              library: 'flywheel_carousel',
+            ),
+          );
+        }
+      });
+    }
+    return true;
+  }());
 }
 
 /// Internal: no-op unless [binding] is the one currently attached.

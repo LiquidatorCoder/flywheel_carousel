@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 /// and lands on whichever card the momentum carries it to — the harder the
 /// flick, the further it spins. Higher [dragCoefficient] = longer spin.
 class FreewheelPhysics extends ScrollPhysics {
+  /// Creates physics for pages taking [viewportFraction] of the viewport.
   const FreewheelPhysics({
     required this.viewportFraction,
     this.dragCoefficient = 0.35,
@@ -13,6 +14,7 @@ class FreewheelPhysics extends ScrollPhysics {
   }) : assert(viewportFraction > 0),
        assert(dragCoefficient > 0 && dragCoefficient < 1);
 
+  /// The fraction of the viewport one page takes; match the `PageController`.
   final double viewportFraction;
 
   /// Higher = longer spin: 0 stops at once, values near 1 coast almost
@@ -40,9 +42,14 @@ class FreewheelPhysics extends ScrollPhysics {
 
   @override
   Simulation? createBallisticSimulation(ScrollMetrics position, double velocity) {
+    // A zero-width viewport or a non-finite number must never reach the maths.
+    if (!velocity.isFinite) velocity = 0;
+    if (!(position.viewportDimension > 0 && position.viewportDimension.isFinite)) return null;
     if (position.outOfRange) {
       return super.createBallisticSimulation(position, velocity);
     }
+    // Asserted in debug; fall back to the default rather than throw in release.
+    final drag = dragCoefficient > 0 && dragCoefficient < 1 ? dragCoefficient : 0.35;
 
     final tolerance = toleranceFor(position);
     final pageWidth = position.viewportDimension * viewportFraction;
@@ -52,7 +59,7 @@ class FreewheelPhysics extends ScrollPhysics {
     double pageOf(double px) => (px - offset) / pageWidth;
 
     final slow = velocity.abs() < tolerance.velocity;
-    final natural = slow ? pixels : pixels + velocity / -math.log(dragCoefficient);
+    final natural = slow ? pixels : pixels + velocity / -math.log(drag);
 
     // Natural landing past either end: let the parent bounce or clamp (the end
     // card in non-loop mode), and only coast to it ourselves with no parent.
@@ -89,7 +96,7 @@ class FreewheelPhysics extends ScrollPhysics {
       return snap();
     }
     final k = velocity.abs() / distance.abs();
-    if (k < 0.5 * -math.log(dragCoefficient)) return snap();
+    if (k < 0.5 * -math.log(drag)) return snap();
 
     return _FlywheelCoastSimulation(
       start: pixels,
