@@ -11,5 +11,6 @@ CLAUDE.md
 docs/
 tool/
 
-# Unreferenced 4+ MB screen recordings; the README embeds the .gif files.
+# Recordings: pub.dev loads the README's images from the repository.
 demo/*.mov
+demo/*.gif

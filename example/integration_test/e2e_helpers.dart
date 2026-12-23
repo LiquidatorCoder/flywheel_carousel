@@ -108,12 +108,12 @@ PageController controllerOf(WidgetTester tester, [Finder? carousel]) {
 }
 
 /// Width of one page in logical pixels (viewport * viewportFraction).
-double pageWidthOf(WidgetTester tester, [Finder? carousel, double viewportFraction = 0.65]) {
+double pageWidthOf(WidgetTester tester, [Finder? carousel]) {
   final pageView = find.descendant(
     of: carousel ?? carouselFinder(),
     matching: find.byType(PageView),
   );
-  return tester.getSize(pageView).width * viewportFraction;
+  return tester.getSize(pageView).width * controllerOf(tester, carousel).viewportFraction;
 }
 
 Offset gestureStart(WidgetTester tester, [Finder? carousel]) => tester.getCenter(

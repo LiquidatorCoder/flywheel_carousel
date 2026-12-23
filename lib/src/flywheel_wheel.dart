@@ -3,16 +3,22 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
+import 'flywheel_item_offset.dart';
+
+/// Builds the content of one card. [isSelected] is true for the centre card.
 typedef FlywheelItemBuilder<T> = Widget Function(BuildContext context, T item, bool isSelected);
 
 /// Opacity of a card at (already clamped) wheel distance [tc] from the centre:
-/// a near-centre curve up to `fadeStart`, then a linear fade to 0 at the window
-/// edge so cards never pop in or out when the window moves.
-double _cardOpacity(double tc, int visibleSlots) {
+/// a near-centre curve down to [sideOpacity] at 1.5, held up to `fadeStart`,
+/// then a linear fade to 0 over the last slot so cards never pop in or out when
+/// the window moves.
+double _cardOpacity(double tc, int visibleSlots, double sideOpacity) {
   final edge = visibleSlots + 0.5;
   final abs = tc.abs();
-  final fadeStart = max(0.0, min(1.5, visibleSlots - 0.5));
-  final base = 1.0 - Curves.easeIn.transform((min(abs, fadeStart) / 1.5).clamp(0.0, 1.0)) * 0.85;
+  final fadeStart = max(0.0, visibleSlots - 0.5);
+  final base =
+      1.0 -
+      Curves.easeIn.transform((min(abs, fadeStart) / 1.5).clamp(0.0, 1.0)) * (1 - sideOpacity);
   final fade = abs <= fadeStart ? 1.0 : ((edge - abs) / (edge - fadeStart)).clamp(0.0, 1.0);
   return base * fade;
 }
@@ -29,6 +35,9 @@ class WheelGeometry {
     required this.angularStep,
     required this.radius,
     required this.visibleSlots,
+    this.sideScale = 1.0,
+    this.sideOpacity = 0.15,
+    this.mirrored = false,
   });
 
   final double width;
@@ -38,19 +47,31 @@ class WheelGeometry {
   final double radius;
   final int visibleSlots;
 
+  /// Scale reached 1.5 slots from the centre.
+  final double sideScale;
+
+  /// Opacity reached 1.5 slots from the centre.
+  final double sideOpacity;
+
+  /// Right-to-left: later items sit on the left.
+  final bool mirrored;
+
   double get _edge => visibleSlots + 0.5;
 
   /// Opacity of the card at wheel distance [t] (in pages) from the centre.
-  double opacityAt(double t) => _cardOpacity(t.clamp(-_edge, _edge), visibleSlots);
+  double opacityAt(double t) => _cardOpacity(t.clamp(-_edge, _edge), visibleSlots, sideOpacity);
 
   /// Maps card-local coordinates to wheel coordinates for the card at wheel
-  /// distance [t]: translate onto the arc, then rotate about the card centre.
+  /// distance [t]: translate onto the arc, then rotate and scale about the card
+  /// centre.
   Matrix4 transformAt(double t) {
-    final theta = t.clamp(-_edge, _edge) * angularStep;
+    final theta = (mirrored ? -t : t).clamp(-_edge, _edge) * angularStep;
+    final scale = 1 - (1 - sideScale) * Curves.easeIn.transform(min(t.abs(), 1.5) / 1.5);
     final left = (width - cardWidth) / 2;
     return Matrix4.translationValues(left + radius * sin(theta), radius * (1.0 - cos(theta)), 0)
       ..translateByDouble(cardWidth / 2, cardHeight / 2, 0, 1)
       ..rotateZ(theta)
+      ..scaleByDouble(scale, scale, 1, 1)
       ..translateByDouble(-cardWidth / 2, -cardHeight / 2, 0, 1);
   }
 
@@ -81,12 +102,12 @@ class WheelGeometry {
 /// Renders a window of cards arranged on the rim of a circle whose center sits
 /// below the carousel.
 ///
-/// The card widgets are built only when [centerPage] or [selectedIndex]
-/// changes. Every frame in between only repaints: a [Flow] listens to
-/// [controller] and re-composites each card's cached layer with a new
-/// transform/opacity, painting the farthest cards first so the center card
-/// always sits on top.
-class FlywheelWheel<T> extends StatelessWidget {
+/// Card widgets are cached: a page crossing builds only the card that entered
+/// the window and the two whose selection changed, until [revision] changes.
+/// Every frame in between only repaints: a [Flow] listens to [controller] and
+/// re-composites each card's cached layer with a new transform/opacity,
+/// painting the farthest cards first so the center card always sits on top.
+class FlywheelWheel<T> extends StatefulWidget {
   const FlywheelWheel({
     super.key,
     required this.controller,
@@ -101,6 +122,10 @@ class FlywheelWheel<T> extends StatelessWidget {
     required this.radius,
     required this.visibleSlots,
     required this.loop,
+    this.sideScale = 1.0,
+    this.sideOpacity = 0.15,
+    this.mirrored = false,
+    this.revision = 0,
   });
 
   /// Drives the per-frame repaint; its `page` positions the cards.
@@ -120,17 +145,69 @@ class FlywheelWheel<T> extends StatelessWidget {
   final double radius;
   final int visibleSlots;
   final bool loop;
+  final double sideScale;
+  final double sideOpacity;
+  final bool mirrored;
+
+  /// Bumped when anything outside the wheel may have changed a card.
+  final int revision;
+
+  @override
+  State<FlywheelWheel<T>> createState() => _FlywheelWheelState<T>();
+}
+
+/// A built card, reused while its selection and the revision hold.
+typedef _Card = ({bool selected, Widget child, FlywheelCardOffset offset});
+
+class _FlywheelWheelState<T> extends State<FlywheelWheel<T>> {
+  final Map<int, _Card> _cache = {};
+
+  @override
+  void didUpdateWidget(FlywheelWheel<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision ||
+        oldWidget.controller != widget.controller ||
+        oldWidget.cardWidth != widget.cardWidth ||
+        oldWidget.cardHeight != widget.cardHeight) {
+      _cache.clear();
+    }
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _cache.clear();
+  }
+
+  _Card _card(int rawPage, T item, bool selected) {
+    final cached = _cache[rawPage];
+    if (cached != null && cached.selected == selected) return cached;
+    final offset =
+        cached?.offset ?? FlywheelCardOffset(widget.controller, rawPage, widget.fallbackPage);
+    final itemBuilder = widget.itemBuilder;
+    return _cache[rawPage] = (
+      selected: selected,
+      offset: offset,
+      // Its own context, so inherited lookups rebuild just this card.
+      child: FlywheelItemOffsetScope(
+        offset: offset,
+        child: Builder(builder: (context) => itemBuilder(context, item, selected)),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final count = items.length;
+    final count = widget.items.length;
+    final centerPage = widget.centerPage;
+    final visibleSlots = widget.visibleSlots;
 
     final rawIndices = <int>[];
     final children = <Widget>[];
     for (int o = -visibleSlots; o <= visibleSlots; o++) {
       final rawIndex = centerPage + o;
       final int index;
-      if (loop) {
+      if (widget.loop) {
         index = ((rawIndex % count) + count) % count;
       } else {
         if (rawIndex < 0 || rawIndex >= count) continue;
@@ -141,29 +218,38 @@ class FlywheelWheel<T> extends StatelessWidget {
         RepaintBoundary(
           key: ValueKey<int>(rawIndex),
           child: SizedBox(
-            width: cardWidth,
-            height: cardHeight,
+            width: widget.cardWidth,
+            height: widget.cardHeight,
             // Only the centre card is announced; the rest are decoration.
             child: ExcludeSemantics(
               excluding: rawIndex != centerPage,
-              child: itemBuilder(context, items[index], index == selectedIndex),
+              // Copies of the selected item elsewhere in the window are not selected.
+              child: _card(
+                rawIndex,
+                widget.items[index],
+                rawIndex == centerPage && index == widget.selectedIndex,
+              ).child,
             ),
           ),
         ),
       );
     }
+    _cache.removeWhere((raw, _) => (raw - centerPage).abs() > visibleSlots);
 
     return Flow.unwrapped(
       clipBehavior: Clip.none,
       delegate: _WheelFlowDelegate(
-        controller: controller,
-        fallbackPage: fallbackPage,
+        controller: widget.controller,
+        fallbackPage: widget.fallbackPage,
         rawIndices: rawIndices,
-        cardWidth: cardWidth,
-        cardHeight: cardHeight,
-        angularStep: angularStep,
-        radius: radius,
+        cardWidth: widget.cardWidth,
+        cardHeight: widget.cardHeight,
+        angularStep: widget.angularStep,
+        radius: widget.radius,
         visibleSlots: visibleSlots,
+        sideScale: widget.sideScale,
+        sideOpacity: widget.sideOpacity,
+        mirrored: widget.mirrored,
       ),
       children: children,
     );
@@ -180,16 +266,26 @@ class _WheelFlowDelegate extends FlowDelegate {
     required this.angularStep,
     required this.radius,
     required this.visibleSlots,
+    required this.sideScale,
+    required this.sideOpacity,
+    required this.mirrored,
   }) : super(repaint: controller);
 
   final PageController controller;
   final double fallbackPage;
+
+  /// Consecutive, ascending.
   final List<int> rawIndices;
   final double cardWidth;
   final double cardHeight;
   final double angularStep;
   final double radius;
   final int visibleSlots;
+  final double sideScale;
+  final double sideOpacity;
+  final bool mirrored;
+
+  WheelGeometry? _geometry;
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
@@ -197,25 +293,32 @@ class _WheelFlowDelegate extends FlowDelegate {
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    final page = controller.hasClients ? (controller.page ?? fallbackPage) : fallbackPage;
-    final geometry = WheelGeometry(
-      width: context.size.width,
-      cardWidth: cardWidth,
-      cardHeight: cardHeight,
-      angularStep: angularStep,
-      radius: radius,
-      visibleSlots: visibleSlots,
-    );
+    final page = visualPageOf(controller, fallbackPage);
+    var geometry = _geometry;
+    if (geometry == null || geometry.width != context.size.width) {
+      geometry = _geometry = WheelGeometry(
+        width: context.size.width,
+        cardWidth: cardWidth,
+        cardHeight: cardHeight,
+        angularStep: angularStep,
+        radius: radius,
+        visibleSlots: visibleSlots,
+        sideScale: sideScale,
+        sideOpacity: sideOpacity,
+        mirrored: mirrored,
+      );
+    }
 
-    final order = List<int>.generate(rawIndices.length, (i) => i);
-    final ts = [for (final raw in rawIndices) raw - page];
-    // Farthest first so the center card is painted last (on top).
-    order.sort((a, b) => ts[b].abs().compareTo(ts[a].abs()));
-
-    for (final i in order) {
-      final opacity = geometry.opacityAt(ts[i]);
+    // Farthest first so the center card is painted last (on top). The pages are
+    // consecutive, so the farthest remaining one is always at an end.
+    var low = 0;
+    var high = rawIndices.length - 1;
+    while (low <= high) {
+      final i = (rawIndices[low] - page).abs() >= (rawIndices[high] - page).abs() ? low++ : high--;
+      final t = rawIndices[i] - page;
+      final opacity = geometry.opacityAt(t);
       if (opacity <= 0) continue;
-      context.paintChild(i, transform: geometry.transformAt(ts[i]), opacity: opacity);
+      context.paintChild(i, transform: geometry.transformAt(t), opacity: opacity);
     }
   }
 
@@ -232,5 +335,8 @@ class _WheelFlowDelegate extends FlowDelegate {
       old.angularStep != angularStep ||
       old.radius != radius ||
       old.visibleSlots != visibleSlots ||
+      old.sideScale != sideScale ||
+      old.sideOpacity != sideOpacity ||
+      old.mirrored != mirrored ||
       !listEquals(old.rawIndices, rawIndices);
 }

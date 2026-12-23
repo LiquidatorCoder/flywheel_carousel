@@ -1,12 +1,27 @@
 name: flywheel_carousel
 description: >-
-  A free-spinning, arc-shaped carousel for Flutter. Cards ride the rim of a
-  large invisible wheel; flicks coast under friction and snap to the nearest
-  card. Builder-driven and theme-agnostic — bring your own card content.
-version: 0.1.0
+  A free-spinning, arc-shaped carousel. Cards ride the rim of a large wheel,
+  coast under friction and snap to the nearest card. Touch, mouse, keyboard and
+  screen reader ready.
+version: 0.2.0
 
 repository: https://github.com/LiquidatorCoder/flywheel_carousel
 issue_tracker: https://github.com/LiquidatorCoder/flywheel_carousel/issues
+topics:
+  - carousel
+  - slider
+  - animation
+  - picker
+  - widget
+screenshots:
+  - description: Record sleeves on the wheel, with parallax and a page tint that follows.
+    path: demo/screenshot-records.png
+  - description: A 0 to 60 minute dial built from narrow cards that stop at both ends.
+    path: demo/screenshot-dial.png
+  - description: FlywheelItemCard in a looping wheel.
+    path: demo/screenshot-cards.png
+  - description: The example's playground, which writes the code for you.
+    path: demo/screenshot-playground.png
 
 environment:
   sdk: ^3.11.1
