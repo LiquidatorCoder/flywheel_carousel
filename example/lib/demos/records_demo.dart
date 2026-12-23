@@ -176,10 +176,13 @@ class _RecordsDemoState extends State<RecordsDemo> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final inset = MediaQuery.paddingOf(context);
     return CustomPaint(
+      key: const ValueKey('records-tint'),
       painter: _TintPainter(_position, theme.colorScheme.surface, theme.brightness),
       child: LayoutBuilder(
-        builder: (context, page) {
+        builder: (context, full) {
+          final page = full.deflate(inset);
           // Short and wide (a landscape phone): details go beside the crate.
           final beside = page.maxHeight < 420 && page.maxWidth > page.maxHeight * 1.6;
           final width = beside ? page.maxWidth * 0.62 : page.maxWidth;
@@ -204,7 +207,8 @@ class _RecordsDemoState extends State<RecordsDemo> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: width,
+                // From the screen edge, so sleeves do not end at the inset.
+                width: inset.left + width,
                 child: ClipRect(
                   // A short fade, so sleeves do not end on a hard edge.
                   child: ShaderMask(
@@ -214,7 +218,7 @@ class _RecordsDemoState extends State<RecordsDemo> {
                       stops: [0, 1 - 24 / bounds.width, 1],
                     ).createShader(bounds),
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: EdgeInsets.fromLTRB(inset.left, 8, 0, inset.bottom),
                       child: _wheel(width, side),
                     ),
                   ),
@@ -224,7 +228,12 @@ class _RecordsDemoState extends State<RecordsDemo> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(32, 16, Tokens.gutter, 16),
+                    padding: EdgeInsets.fromLTRB(
+                      32,
+                      16,
+                      Tokens.gutter + inset.right,
+                      16 + inset.bottom,
+                    ),
                     child: _details(CrossAxisAlignment.start),
                   ),
                 ),

@@ -4,6 +4,7 @@
 
 **Upgrade notes**
 
+- Tapping a side card now turns the wheel to it, so the carousel takes the tap. If you wrapped it in your own `GestureDetector`, use `onItemTap`, or pass `selectOnTap: false` to get the tap back.
 - The carousel is now a keyboard tab stop. Pass `keyboardNavigation: false` to opt out.
 - With `loop: false`, the cards now rubber-band at both ends, on every platform. Before, they stopped dead.
 - A looping carousel with a single item shows it once instead of repeating it around the wheel.

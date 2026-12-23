@@ -43,6 +43,53 @@ void main() {
     }
   }
 
+  // An iPhone with its status bar, home indicator and, on its side, the cutout.
+  const padded = [
+    (Size(390, 844), FakeViewPadding(top: 59, bottom: 34)),
+    (Size(844, 390), FakeViewPadding(left: 59, right: 59, bottom: 21)),
+  ];
+
+  Future<void> pumpPadded(WidgetTester tester, Size size, FakeViewPadding padding) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1
+      ..padding = padding
+      ..viewPadding = padding;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FlywheelExampleApp());
+    await tester.pumpAndSettle();
+  }
+
+  for (final (size, padding) in padded) {
+    testWidgets('every tab lays out with insets at ${size.width.toInt()} wide', (tester) async {
+      await pumpPadded(tester, size, padding);
+      final tabs = DefaultTabController.of(tester.element(find.byType(TabBarView)));
+      for (var i = 0; i < tabs.length; i++) {
+        tabs.animateTo(i);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'tab $i');
+      }
+    });
+  }
+
+  testWidgets('the Records tint runs to the screen edges', (tester) async {
+    await pumpPadded(tester, const Size(390, 844), const FakeViewPadding(top: 59, bottom: 34));
+    final tint = tester.getRect(find.byKey(const ValueKey('records-tint')));
+    expect((tint.left, tint.right, tint.bottom), (0, 390, 844));
+  });
+
+  testWidgets('the last Playground control scrolls clear of the inset', (tester) async {
+    await pumpPadded(tester, const Size(390, 844), const FakeViewPadding(top: 59, bottom: 34));
+    await tester.tap(find.text('Playground'));
+    await tester.pumpAndSettle();
+    final list = find.byKey(const ValueKey('playground-controls'));
+    expect(tester.getRect(list).bottom, 844);
+    await tester.drag(list, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    final last = find.widgetWithText(SwitchListTile, Toggle.values.last.param);
+    expect(tester.getRect(last).bottom, lessThanOrEqualTo(844 - 34));
+  });
+
   test('playground code names only what differs from the defaults', () {
     final knobs = {for (final k in Knob.values) k: k.initial};
     final toggles = {for (final t in Toggle.values) t: true};

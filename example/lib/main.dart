@@ -102,34 +102,45 @@ class _Home extends StatelessWidget {
     return DefaultTabController(
       length: _demos.length,
       child: Scaffold(
+        // Only the top: each page paints to the screen edges and pads its own
+        // content clear of the other insets.
         body: SafeArea(
+          left: false,
+          right: false,
+          bottom: false,
           child: Column(
             children: [
-              if (short)
-                Row(
-                  children: [
-                    const SizedBox(width: Tokens.gutter),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 120),
-                      child: wordmark,
-                    ),
-                    Expanded(child: tabBar),
-                    themeButton,
-                    const SizedBox(width: 8),
-                  ],
-                )
-              else ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Tokens.gutter, 4, 8, 0),
-                  child: Row(
-                    children: [
-                      Expanded(child: wordmark),
-                      themeButton,
-                    ],
-                  ),
-                ),
-                tabBar,
-              ],
+              SafeArea(
+                top: false,
+                bottom: false,
+                child: short
+                    ? Row(
+                        children: [
+                          const SizedBox(width: Tokens.gutter),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 120),
+                            child: wordmark,
+                          ),
+                          Expanded(child: tabBar),
+                          themeButton,
+                          const SizedBox(width: 8),
+                        ],
+                      )
+                    : Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(Tokens.gutter, 4, 8, 0),
+                            child: Row(
+                              children: [
+                                Expanded(child: wordmark),
+                                themeButton,
+                              ],
+                            ),
+                          ),
+                          tabBar,
+                        ],
+                      ),
+              ),
               // Each demo is wrapped so its state (selection, wheel position)
               // survives switching tabs.
               Expanded(

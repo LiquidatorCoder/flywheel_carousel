@@ -107,42 +107,56 @@ class _PlaygroundDemoState extends State<PlaygroundDemo> {
 
   @override
   Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context);
     return LayoutBuilder(
-      builder: (context, constraints) {
+      builder: (context, full) {
+        final constraints = full.deflate(inset);
         final wide = constraints.maxWidth > constraints.maxHeight && constraints.maxWidth >= 600;
         final preview = _preview(context);
-        final controls = _controls(context, wide: wide);
+        // The sides are padded here, so the list tiles must not pad them again.
+        final controls = MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          removeRight: true,
+          child: _controls(context, wide: wide, bottom: inset.bottom),
+        );
+        final Widget layout;
         if (wide) {
-          return Row(
+          layout = Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Tokens.gutter, 16, 0, 16),
+                  padding: EdgeInsets.fromLTRB(Tokens.gutter, 16, 0, 16 + inset.bottom),
                   child: preview,
                 ),
               ),
               SizedBox(width: math.min(420, constraints.maxWidth * 0.48), child: controls),
             ],
           );
-        }
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Tokens.gutter, 8, Tokens.gutter, 0),
-                  child: SizedBox(
-                    height: math.min(280, constraints.maxHeight * 0.42),
-                    width: double.infinity,
-                    child: preview,
+        } else {
+          layout = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Tokens.gutter, 8, Tokens.gutter, 0),
+                    child: SizedBox(
+                      height: math.min(280, constraints.maxHeight * 0.42),
+                      width: double.infinity,
+                      child: preview,
+                    ),
                   ),
-                ),
-                Expanded(child: controls),
-              ],
+                  Expanded(child: controls),
+                ],
+              ),
             ),
-          ),
+          );
+        }
+        return Padding(
+          padding: EdgeInsets.only(left: inset.left, right: inset.right),
+          child: layout,
         );
       },
     );
@@ -238,7 +252,7 @@ class _PlaygroundDemoState extends State<PlaygroundDemo> {
     );
   }
 
-  Widget _controls(BuildContext context, {required bool wide}) {
+  Widget _controls(BuildContext context, {required bool wide, required double bottom}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     Widget heading(String text) => Padding(
@@ -317,7 +331,7 @@ class _PlaygroundDemoState extends State<PlaygroundDemo> {
         Expanded(
           child: ListView(
             key: const ValueKey('playground-controls'),
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: EdgeInsets.only(bottom: 24 + bottom),
             children: [
               for (final group in const ['Shape', 'Fade', 'Motion']) ...[
                 heading(group),

@@ -70,6 +70,11 @@ class FlywheelItemCard extends StatelessWidget {
     final activeColor = activeIndicatorColor ?? theme.colorScheme.primary;
     final inactiveColor = inactiveIndicatorColor ?? theme.colorScheme.outlineVariant;
 
+    // A flex leading needs the column's height, which scaling leaves unbounded.
+    if (leading is Flexible || leading is Spacer) {
+      return _column(theme, activeColor, inactiveColor, reduceMotion);
+    }
+
     // Keep the width bounded (so the title still ellipsizes) but let the height
     // run free and scale the whole stack down only when it would overflow the
     // card, e.g. at large text scales.

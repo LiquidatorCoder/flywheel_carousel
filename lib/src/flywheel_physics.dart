@@ -37,6 +37,10 @@ class FreewheelPhysics extends ScrollPhysics {
   /// never crawls through its last half page.
   static const double _switchPagesPerSecond = 3;
 
+  /// Slowest arrival (in pages per second) at an end that is left to the parent
+  /// to bounce.
+  static const double _minBouncePagesPerSecond = 1;
+
   /// Largest pull-in (in pages) done by a settle instead of a coast.
   static const double _maxPullPages = 1.0;
 
@@ -62,10 +66,28 @@ class FreewheelPhysics extends ScrollPhysics {
     final natural = slow ? pixels : pixels + velocity / -math.log(drag);
 
     // Natural landing past either end: let the parent bounce or clamp (the end
-    // card in non-loop mode), and only coast to it ourselves with no parent.
+    // card in non-loop mode). A parent with more friction than ours may stop
+    // short of the end; coast there ourselves then, as with no parent.
     if (natural < position.minScrollExtent || natural > position.maxScrollExtent) {
       final parentSimulation = super.createBallisticSimulation(position, velocity);
-      if (parentSimulation != null) return parentSimulation;
+      if (parentSimulation != null) {
+        bool atEnd(double time) => velocity > 0
+            ? parentSimulation.x(time) >= position.maxScrollExtent - tolerance.distance
+            : parentSimulation.x(time) <= position.minScrollExtent + tolerance.distance;
+        // Long after any scroll simulation has come to rest.
+        var arrival = 100.0;
+        if (atEnd(arrival)) {
+          var before = 0.0;
+          for (var i = 0; i < 30; i++) {
+            final middle = (before + arrival) / 2;
+            atEnd(middle) ? arrival = middle : before = middle;
+          }
+          // Arriving at a crawl is worse than our own coast, which is quicker.
+          if (parentSimulation.dx(arrival).abs() >= _minBouncePagesPerSecond * pageWidth) {
+            return parentSimulation;
+          }
+        }
+      }
     }
 
     final currentPage = pageOf(pixels).round();

@@ -66,16 +66,19 @@ class WheelStage extends StatelessWidget {
   const WheelStage({super.key, required this.anchor, required this.builder});
 
   /// Where the selected card's centre is, from the top of the first child.
+  /// [area], here and in [builder], is the space clear of the screen's insets.
   final double Function(BoxConstraints area) anchor;
   final List<Widget> Function(BuildContext context, BoxConstraints area) builder;
 
   @override
   Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context);
     return LayoutBuilder(
-      builder: (context, area) {
+      builder: (context, full) {
+        final area = full.deflate(inset);
         final top = math.max(16.0, area.maxHeight * 0.44 - anchor(area));
         return SingleChildScrollView(
-          padding: EdgeInsets.only(top: top, bottom: 16),
+          padding: EdgeInsets.fromLTRB(inset.left, top, inset.right, 16 + inset.bottom),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: builder(context, area),

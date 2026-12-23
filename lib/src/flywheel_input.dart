@@ -1,6 +1,49 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+import 'flywheel_physics.dart';
+
+/// Internal: closed while a pointer signal is being dispatched, so the
+/// `PageView` leaves every signal to [FlywheelScrollSignals] or an ancestor.
+class FlywheelSignalGate {
+  /// Whether a signal is in flight.
+  bool closed = false;
+
+  /// Closes until the current event has been dispatched.
+  void close() {
+    closed = true;
+    scheduleMicrotask(() => closed = false);
+  }
+}
+
+/// Internal: [FreewheelPhysics] that refuses input while [gate] is closed.
+class FlywheelGatedPhysics extends FreewheelPhysics {
+  /// Creates the wheel's physics.
+  const FlywheelGatedPhysics({
+    required this.gate,
+    required super.viewportFraction,
+    required super.dragCoefficient,
+    super.parent,
+  });
+
+  /// Shared with the signal layer.
+  final FlywheelSignalGate gate;
+
+  @override
+  FlywheelGatedPhysics applyTo(ScrollPhysics? ancestor) => FlywheelGatedPhysics(
+    gate: gate,
+    viewportFraction: viewportFraction,
+    dragCoefficient: dragCoefficient,
+    parent: buildParent(ancestor),
+  );
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      !gate.closed && super.shouldAcceptUserOffset(position);
+}
 
 /// Internal: turns mouse wheel and trackpad scroll signals into item steps.
 ///
@@ -9,11 +52,15 @@ class FlywheelScrollSignals extends StatefulWidget {
   /// Creates the signal layer.
   const FlywheelScrollSignals({
     super.key,
+    required this.gate,
     required this.itemExtent,
     required this.textDirection,
     required this.canScroll,
     required this.onStep,
   });
+
+  /// Keeps the `PageView` below from also handling the signal.
+  final FlywheelSignalGate gate;
 
   /// Width of one page, in logical pixels.
   final double itemExtent;
@@ -41,6 +88,8 @@ class _FlywheelScrollSignalsState extends State<FlywheelScrollSignals> {
 
   void _handle(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
+    // Its own handling would claim a mostly vertical scroll for any tiny dx.
+    widget.gate.close();
     final delta = event.scrollDelta;
     var amount = delta.dx.abs() > delta.dy.abs() ? delta.dx : 0.0;
     if (HardwareKeyboard.instance.isShiftPressed) amount = delta.dx != 0 ? delta.dx : delta.dy;
@@ -119,6 +168,15 @@ class _FlywheelFocusState extends State<FlywheelFocus> {
   void initState() {
     super.initState();
     FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+  }
+
+  @override
+  void didUpdateWidget(FlywheelFocus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A swapped node brings its own focus state, with no change to report it.
+    if (oldWidget.focusNode != widget.focusNode) {
+      _focused = widget.focusNode?.hasFocus ?? false;
+    }
   }
 
   @override
